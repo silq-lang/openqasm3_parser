@@ -1047,28 +1047,38 @@ fn binary_op_to_asg_type(synast_op: synast::BinaryOp) -> asg::BinaryOp {
                 BitXor => ArithOp(asg::ArithOp::BitXOr),
                 BitAnd => ArithOp(asg::ArithOp::BitAnd),
             }
-            // match arith_op {
-            //     Add => ArithOp(asg::ArithOp::Add),
-            //     Mul => ArithOp(asg::ArithOp::Mul),
-            //     Sub => ArithOp(asg::ArithOp::Sub),
-            //     Div => ArithOp(asg::ArithOp::Div),
-            //     Rem | Shl | Shr | BitOr | BitXor | BitAnd => panic!("Unsupported binary operator"),
-            // }
         }
         synast::BinaryOp::CmpOp(cmp_op) => {
             use asg::BinaryOp::CmpOp;
             use synast::CmpOp::*;
+            use synast::Ordering::*;
             match cmp_op {
                 Eq { negated: false } => CmpOp(asg::CmpOp::Eq),
                 Eq { negated: true } => CmpOp(asg::CmpOp::Neq),
-                Ord { .. } => {
-                    panic!("Comparision operators other than `=` and `!=` are not supported.")
-                }
+                Ord {
+                    ordering: Less,
+                    strict: true,
+                } => CmpOp(asg::CmpOp::Lt),
+                Ord {
+                    ordering: Less,
+                    strict: false,
+                } => CmpOp(asg::CmpOp::Lte),
+                Ord {
+                    ordering: Greater,
+                    strict: true,
+                } => CmpOp(asg::CmpOp::Gt),
+                Ord {
+                    ordering: Greater,
+                    strict: false,
+                } => CmpOp(asg::CmpOp::Gte),
             }
         }
+        synast::BinaryOp::LogicOp(logic_op) => match logic_op {
+            synast::LogicOp::And => asg::BinaryOp::LogicOp(asg::LogicOp::And),
+            synast::LogicOp::Or => asg::BinaryOp::LogicOp(asg::LogicOp::Or),
+        },
         synast::BinaryOp::ConcatenationOp => asg::BinaryOp::ConcatenationOp,
-        synast::BinaryOp::PowerOp => asg::BinaryOp::ConcatenationOp,
-        synast::BinaryOp::LogicOp(_) => panic!("Binary logic operators unsupported."),
+        synast::BinaryOp::PowerOp => asg::BinaryOp::PowerOp,
         synast::BinaryOp::Assignment { .. } => panic!("Unsupported binary operator"),
     }
 }

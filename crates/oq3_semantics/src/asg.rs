@@ -1265,6 +1265,7 @@ pub struct BinaryExpr {
 pub enum BinaryOp {
     ArithOp(ArithOp),
     CmpOp(CmpOp),
+    LogicOp(LogicOp),
     ConcatenationOp,
     PowerOp,
 }
@@ -1288,6 +1289,16 @@ pub enum ArithOp {
 pub enum CmpOp {
     Eq,
     Neq,
+    Lt,
+    Gt,
+    Lte,
+    Gte,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum LogicOp {
+    And,
+    Or,
 }
 
 impl BinaryExpr {
@@ -1334,7 +1345,11 @@ impl BinaryExpr {
                 };
                 BinaryExpr::new(op, new_left, new_right).to_texpr(promoted_type)
             }
-            BinaryOp::CmpOp(_) | BinaryOp::ConcatenationOp | BinaryOp::PowerOp => {
+            // Comparison and logical operators return bool
+            BinaryOp::CmpOp(_) | BinaryOp::LogicOp(_) => {
+                BinaryExpr::new(op, left, right).to_texpr(Type::Bool(IsConst::False))
+            }
+            BinaryOp::ConcatenationOp | BinaryOp::PowerOp => {
                 BinaryExpr::new(op, left, right).to_texpr(Type::ToDo)
             }
         }

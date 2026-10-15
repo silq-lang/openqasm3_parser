@@ -1409,3 +1409,62 @@ fn test_from_string_block_no_trailing_semicolon2() {
 "##;
     assert!(only_syntax_errors(code));
 }
+
+#[test]
+fn test_from_string_comparison_ops() {
+    let code = r##"
+int a = 1;
+bool b1 = a < 2;
+bool b2 = a > 2;
+bool b3 = a <= 2;
+bool b4 = a >= 2;
+bool b5 = a == 2;
+bool b6 = a != 2;
+"##;
+    let (program, errors, _symbol_table, have_syntax_errors) = parse_string(code);
+    assert!(errors.is_empty());
+    assert!(!have_syntax_errors);
+    assert_eq!(program.len(), 7);
+}
+
+#[test]
+fn test_from_string_logic_ops() {
+    let code = r##"
+bool a = true;
+bool b = false;
+bool c = a && b;
+bool d = a || b;
+bool e = (1 < 2) && (3 >= 3) || false;
+"##;
+    assert!(no_errors(code));
+}
+
+#[test]
+fn test_from_string_cmp_op_type() {
+    let code = r##"
+1 < 2;
+true && false;
+"##;
+    let (program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert!(errors.is_empty());
+    for stmt in program.stmts() {
+        let asg::Stmt::ExprStmt(texpr) = stmt else {
+            panic!("expected ExprStmt");
+        };
+        assert!(matches!(texpr.get_type(), Type::Bool(_)));
+        assert!(matches!(texpr.expression(), asg::Expr::BinaryExpr(_)));
+    }
+}
+
+#[test]
+fn test_from_string_power_op() {
+    let code = r##"
+2 ** 3;
+"##;
+    let (program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert!(errors.is_empty());
+    let asg::Expr::BinaryExpr(bin_expr) = expr_from_expr_stmt(&program[0]) else {
+        panic!("expected BinaryExpr");
+    };
+    assert_eq!(bin_expr.op(), &asg::BinaryOp::PowerOp);
+}
