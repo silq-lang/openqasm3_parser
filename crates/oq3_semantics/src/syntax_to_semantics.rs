@@ -736,13 +736,14 @@ fn expr_to_asg_texpr(
             let op = binary_op_to_asg_type(synast_op);
             let left = expr_to_asg_texpr(left_syn, context).unwrap();
             let right = expr_to_asg_texpr(right_syn, context).unwrap();
-            // There are no binary ops that accept quantum operands.
-            if left.get_type().is_quantum() {
+            // Only concatenation accepts quantum operands, as in `let r = q[0:1] ++ q[3:4];`
+            let is_concat = op == asg::BinaryOp::ConcatenationOp;
+            if !is_concat && left.get_type().is_quantum() {
                 // Generate the ast node again, for the borrow checker. But we are already
                 // on the sad path.
                 context.insert_error(IncompatibleTypesError, &bin_expr.lhs().unwrap());
             }
-            if right.get_type().is_quantum() {
+            if !is_concat && right.get_type().is_quantum() {
                 context.insert_error(IncompatibleTypesError, &bin_expr.rhs().unwrap());
             }
             Some(asg::BinaryExpr::new_texpr_with_cast(op, left, right))
@@ -811,9 +812,13 @@ fn expr_to_asg_texpr(
         }
 
         synast::Expr::IndexedIdentifier(indexed_identifier) => {
-            let (indexed_identifier, _typ) =
+            let (indexed_identifier, typ) =
                 indexed_identifier_to_asg_type(&indexed_identifier, context);
-            Some(indexed_identifier.to_texpr())
+            let typ = indexed_type(&typ, indexed_identifier.indexes());
+            Some(asg::TExpr::new(
+                asg::Expr::IndexedIdentifier(indexed_identifier),
+                typ,
+            ))
         }
 
         synast::Expr::MeasureExpression(ref measure_expr) => {
@@ -974,7 +979,8 @@ fn gate_operand_to_asg_texpr(
         synast::GateOperand::IndexedIdentifier(ref indexed_identifier) => {
             let (indexed_identifier, typ) =
                 indexed_identifier_to_asg_type(indexed_identifier, context);
-            if !matches!(typ, Type::QubitArray(_)) {
+            let typ = indexed_type(&typ, indexed_identifier.indexes());
+            if !matches!(typ, Type::Qubit | Type::QubitArray(_) | Type::ToDo) {
                 context.insert_error(IncompatibleTypesError, &gate_operand);
             }
             asg::GateOperand::IndexedIdentifier(indexed_identifier).to_texpr(typ)
@@ -1290,7 +1296,8 @@ fn classical_declaration_statement_to_asg_stmt(
         // TODO: Find what we want here. Equal up to base type, constness.
         // Also literals are probably treated differently.
         // Is this in the spec, or somewhat up to the implementation?
-        if types::equal_up_to_constness(&lhs_type, init_type) {
+        // Skip the check if the type of the initializer could not be determined.
+        if types::equal_up_to_constness(&lhs_type, init_type) || init_type == &Type::ToDo {
             return asg::DeclareClassical::new(symbol_id, Some(initializer)).to_stmt();
         }
         // From this point, we need to cast, if possible.
@@ -1374,35 +1381,10 @@ fn assignment_stmt_to_asg_stmt(
         let symbol_ok = symbol_id.is_ok();
         let is_mutating_const = symbol_ok && symbol_type.is_const();
         let lvalue = asg::LValue::Identifier(symbol_id);
-        let expr_type = expr.get_type();
         // Check that types match, but only if lhs has been declared, in which case
         // recording a type error would be redundant.
-        if symbol_ok && expr_type != &symbol_type {
-            if expr_type.equal_up_to_dims(&symbol_type) {
-                context.insert_error(IncompatibleDimensionError, assignment_stmt);
-            } else if let asg::Expr::Literal(asg::Literal::Int(intlit)) = expr.expression() {
-                // Cast positive integer literal to UInt
-                if matches!(symbol_type, Type::UInt(..)) {
-                    if *intlit.sign() {
-                        // FIXME: We are casting to unsigned if the int literal is positive.
-                        // But we are not checking the width.
-                        expr = asg::Cast::new(expr, symbol_type).to_texpr()
-                    } else {
-                        // We call this cast error. Not a great name
-                        // In Rust, `let x: u32 = -1;` gives "cannot apply unary operator `-` to type `u32`"
-                        // But we have combined `-` with the literal already during parsing (I think?).
-                        // In Julia, `x::UInt = -1` throws `InexactError`.
-                        context.insert_error(CastError, assignment_stmt);
-                    }
-                }
-            } else {
-                let promoted_type = types::promote_types(&symbol_type, expr_type);
-                if promoted_type == symbol_type {
-                    expr = asg::Cast::new(expr, promoted_type).to_texpr()
-                } else {
-                    context.insert_error(IncompatibleTypesError, assignment_stmt);
-                }
-            }
+        if symbol_ok {
+            expr = check_assignment_type(&symbol_type, expr, assignment_stmt, context);
         }
         let stmt_asg = Some(asg::Assignment::new(lvalue, expr).to_stmt());
         if is_mutating_const {
@@ -1414,6 +1396,7 @@ fn assignment_stmt_to_asg_stmt(
     let indexed_identifier_ast = assignment_stmt.indexed_identifier().unwrap();
     let (indexed_identifier, typ) =
         indexed_identifier_to_asg_type(&indexed_identifier_ast, context);
+    let symbol_ok = indexed_identifier.identifier().is_ok();
     // Examine number of indexing operators. Eg. `d[1][2]` has two operations.
     // We only check expressions with a single indexing op for now.
     if indexed_identifier.indexes().len() == 1 {
@@ -1431,9 +1414,58 @@ fn assignment_stmt_to_asg_stmt(
         //     }
         // }
     }
-    let expr = expr_to_asg_texpr(assignment_stmt.rhs(), context).unwrap(); // rhs of `=` operator
+    let mut expr = expr_to_asg_texpr(assignment_stmt.rhs(), context).unwrap(); // rhs of `=` operator
+    let lhs_type = indexed_type(&typ, indexed_identifier.indexes());
+    if symbol_ok && lhs_type != Type::ToDo {
+        expr = check_assignment_type(&lhs_type, expr, assignment_stmt, context);
+    }
     let lvalue = asg::LValue::IndexedIdentifier(indexed_identifier);
-    Some(asg::Assignment::new(lvalue, expr).to_stmt())
+    let stmt_asg = Some(asg::Assignment::new(lvalue, expr).to_stmt());
+    if symbol_ok && matches!(typ, Type::BitArray(_, IsConst::True)) {
+        context.insert_error(MutateConstError, assignment_stmt);
+    }
+    stmt_asg
+}
+
+// Check that `expr` can be assigned to an lvalue of type `lhs_type`. Return `expr`,
+// with an explicit cast if one is needed. Otherwise record an error.
+fn check_assignment_type(
+    lhs_type: &Type,
+    mut expr: asg::TExpr,
+    assignment_stmt: &synast::AssignmentStmt,
+    context: &mut Context,
+) -> asg::TExpr {
+    let expr_type = expr.get_type();
+    // Skip the check if the type of the rhs could not be determined.
+    if expr_type == lhs_type || expr_type == &Type::ToDo {
+        return expr;
+    }
+    if expr_type.equal_up_to_dims(lhs_type) {
+        context.insert_error(IncompatibleDimensionError, assignment_stmt);
+    } else if let asg::Expr::Literal(asg::Literal::Int(intlit)) = expr.expression() {
+        // Cast positive integer literal to UInt
+        if matches!(lhs_type, Type::UInt(..)) {
+            if *intlit.sign() {
+                // FIXME: We are casting to unsigned if the int literal is positive.
+                // But we are not checking the width.
+                expr = asg::Cast::new(expr, lhs_type.clone()).to_texpr()
+            } else {
+                // We call this cast error. Not a great name
+                // In Rust, `let x: u32 = -1;` gives "cannot apply unary operator `-` to type `u32`"
+                // But we have combined `-` with the literal already during parsing (I think?).
+                // In Julia, `x::UInt = -1` throws `InexactError`.
+                context.insert_error(CastError, assignment_stmt);
+            }
+        }
+    } else {
+        let promoted_type = types::promote_types(lhs_type, expr_type);
+        if &promoted_type == lhs_type {
+            expr = asg::Cast::new(expr, promoted_type).to_texpr()
+        } else {
+            context.insert_error(IncompatibleTypesError, assignment_stmt);
+        }
+    }
+    expr
 }
 
 //
@@ -1476,6 +1508,99 @@ fn indexed_identifier_to_asg_type(
         .map(|index| index_operator_to_asg_type(index, context))
         .collect();
     (asg::IndexedIdentifier::new(symbol_id, indexes), typ)
+}
+
+// The type of an indexed bit or qubit register, such as `q[0]`, `b[1:2]` or `q[{0, 2}]`.
+// Indexing with a scalar removes a dimension. A range or set keeps it, with the size of the selection.
+// Return `Type::ToDo` if the type cannot be determined statically, for example if the bounds
+// of a range are not literals, or if the base type is not a register.
+fn indexed_type(typ: &Type, indexes: &[asg::IndexOperator]) -> Type {
+    if !matches!(typ, Type::BitArray(..) | Type::QubitArray(_)) {
+        return if typ == &Type::Undefined {
+            Type::Undefined
+        } else {
+            Type::ToDo
+        };
+    }
+    let mut dims = typ.dims().unwrap();
+    for index in indexes {
+        // The size of each indexed dimension after indexing. `None` for a scalar index.
+        let sizes: Option<Vec<Option<usize>>> = match index {
+            asg::IndexOperator::SetExpression(set) => {
+                dims.first().map(|_| vec![Some(set.expressions().len())])
+            }
+            asg::IndexOperator::ExpressionList(elist) => elist
+                .expressions
+                .iter()
+                .zip(dims.iter())
+                .map(|(expr, &dim)| match expr.expression() {
+                    asg::Expr::RangeExpression(range) => range_size(range, dim).map(Some),
+                    _ => Some(None),
+                })
+                .collect(),
+        };
+        let Some(sizes) = sizes else {
+            return Type::ToDo;
+        };
+        // Too many indexes.
+        if sizes.len() < index.num_dims() {
+            return Type::ToDo;
+        }
+        let mut new_dims: Vec<usize> = sizes.iter().flatten().copied().collect();
+        new_dims.extend_from_slice(&dims[sizes.len()..]);
+        dims = new_dims;
+    }
+    let array_dims = match dims[..] {
+        [] => {
+            return match typ {
+                Type::BitArray(_, isconst) => Type::Bit(isconst.clone()),
+                _ => Type::Qubit,
+            }
+        }
+        [a] => ArrayDims::D1(a),
+        [a, b] => ArrayDims::D2(a, b),
+        [a, b, c] => ArrayDims::D3(a, b, c),
+        _ => return Type::ToDo,
+    };
+    match typ {
+        Type::BitArray(_, isconst) => Type::BitArray(array_dims, isconst.clone()),
+        _ => Type::QubitArray(array_dims),
+    }
+}
+
+// The number of elements selected by the inclusive range `start:stop` or `start:step:stop`
+// from a dimension of size `dim`. Negative indices count from the end.
+// Return `None` if the size cannot be determined statically or is zero.
+fn range_size(range: &asg::RangeExpression, dim: usize) -> Option<usize> {
+    let dim = dim as i128;
+    let normalize = |i: i128| if i < 0 { i + dim } else { i };
+    let start = normalize(int_literal_value(range.start())?);
+    let stop = normalize(int_literal_value(range.stop())?);
+    let step = match range.step() {
+        Some(step) => int_literal_value(step)?,
+        None => 1,
+    };
+    let size = match step {
+        0 => return None,
+        s if s > 0 && stop >= start => (stop - start) / s + 1,
+        s if s < 0 && start >= stop => (start - stop) / -s + 1,
+        _ => return None,
+    };
+    usize::try_from(size).ok()
+}
+
+// The value of an integer literal, possibly negated with unary minus.
+fn int_literal_value(texpr: &asg::TExpr) -> Option<i128> {
+    match texpr.expression() {
+        asg::Expr::Literal(asg::Literal::Int(lit)) => {
+            let value = i128::try_from(*lit.value()).ok()?;
+            Some(if *lit.sign() { value } else { -value })
+        }
+        asg::Expr::UnaryExpr(unary) if matches!(unary.op(), asg::UnaryOp::Minus) => {
+            int_literal_value(unary.operand()).map(|v| -v)
+        }
+        _ => None,
+    }
 }
 
 // Bind all parameter names to new symbols. Assume they all have common type `typ`.

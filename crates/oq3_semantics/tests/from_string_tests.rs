@@ -1491,3 +1491,143 @@ OPENQASM 3.0;
 "##;
     parse_string(code);
 }
+
+#[test]
+fn test_from_string_measure_indexed_qubit() {
+    let code = r##"
+bit m0;
+qubit[2] q;
+m0 = measure q[0];
+bit m1 = measure q[1];
+bit[2] b = measure q;
+bit[2] c = measure q[0:1];
+"##;
+    let (program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert!(errors.is_empty());
+    let asg::Stmt::Assignment(assignment) = &program[2] else {
+        panic!("expected Assignment");
+    };
+    assert_eq!(assignment.rvalue().get_type(), &Type::Bit(IsConst::False));
+}
+
+#[test]
+fn test_from_string_measure_indexed_qubit_type_mismatch() {
+    let code = r##"
+bit[2] b;
+qubit[2] q;
+b = measure q[0];
+"##;
+    let (_program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert_eq!(errors.len(), 1);
+    assert!(matches!(
+        &errors[0].kind(),
+        SemanticErrorKind::IncompatibleTypesError
+    ));
+}
+
+fn rvalue_type(stmt: &asg::Stmt) -> Type {
+    match stmt {
+        asg::Stmt::Assignment(assignment) => assignment.rvalue().get_type().clone(),
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn test_from_string_measure_slice_types() {
+    let code = r##"
+qubit[5] q;
+bit[5] b;
+b = measure q[0:1];
+b = measure q[1:2:4];
+b = measure q[{0, 3, 4}];
+b = measure q[-2:-1];
+b = measure q[4:-1:0];
+"##;
+    let (program, _errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    let bits = |n| Type::BitArray(ArrayDims::D1(n), IsConst::False);
+    assert_eq!(rvalue_type(&program[2]), bits(2));
+    assert_eq!(rvalue_type(&program[3]), bits(2));
+    assert_eq!(rvalue_type(&program[4]), bits(3));
+    assert_eq!(rvalue_type(&program[5]), bits(2));
+    assert_eq!(rvalue_type(&program[6]), bits(5));
+}
+
+#[test]
+fn test_from_string_slice_assignment() {
+    let code = r##"
+qubit[4] q;
+bit[4] b;
+bit[2] c;
+bit x;
+b[0:1] = measure q[2:3];
+c = measure q[0:1];
+c = b[2:3];
+x = b[0];
+b[1] = x;
+b[2] = b[3];
+bit y = b[1];
+"##;
+    assert!(no_errors(code));
+}
+
+#[test]
+fn test_from_string_slice_non_literal_bounds() {
+    let code = r##"
+qubit[4] q;
+int i = 0;
+bit[2] c = measure q[i:i + 1];
+c = measure q[i:i + 1];
+"##;
+    assert!(no_errors(code));
+}
+
+#[test]
+fn test_from_string_slice_size_mismatch() {
+    let code = r##"
+qubit[4] q;
+bit[2] c;
+c = measure q[0:2];
+"##;
+    let (_program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert_eq!(errors.len(), 1);
+    assert!(matches!(
+        &errors[0].kind(),
+        SemanticErrorKind::IncompatibleDimensionError
+    ));
+}
+
+#[test]
+fn test_from_string_indexed_lhs_type_mismatch() {
+    let code = r##"
+qubit[2] q;
+bit[2] b;
+b[0] = measure q;
+b[0:1] = measure q[0];
+"##;
+    let (_program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert_eq!(errors.len(), 2);
+    assert!(errors
+        .iter()
+        .all(|e| matches!(e.kind(), SemanticErrorKind::IncompatibleTypesError)));
+}
+
+#[test]
+fn test_from_string_concatenation_type() {
+    let code = r##"
+qubit[10] q;
+bit[4] b;
+bit[3] c;
+let r = q[0:3] ++ q[5:9];
+bit[7] d = b ++ c;
+bit[2] e = b ++ c;
+"##;
+    let (program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert_eq!(errors.len(), 1);
+    let asg::Stmt::DeclareClassical(decl) = &program[4] else {
+        panic!("expected DeclareClassical");
+    };
+    assert_eq!(
+        decl.initializer().unwrap().get_type(),
+        &Type::BitArray(ArrayDims::D1(7), IsConst::False)
+    );
+}

@@ -715,6 +715,8 @@ impl MeasureExpression {
         let out_type = match self.operand.get_type() {
             Type::Qubit | Type::HardwareQubit => Type::Bit(IsConst::False),
             Type::QubitArray(dims) => Type::BitArray(dims.clone(), IsConst::False),
+            // The operand type could not be determined, for example a slice with non-literal bounds.
+            Type::ToDo => Type::ToDo,
             // syntax_to_semantics.from_gate_operand logs an error for non-quantum types.
             // Here, we give type `Undefined` to these illegal operands.
             _ => Type::Undefined,
@@ -1349,9 +1351,11 @@ impl BinaryExpr {
             BinaryOp::CmpOp(_) | BinaryOp::LogicOp(_) => {
                 BinaryExpr::new(op, left, right).to_texpr(Type::Bool(IsConst::False))
             }
-            BinaryOp::ConcatenationOp | BinaryOp::PowerOp => {
-                BinaryExpr::new(op, left, right).to_texpr(Type::ToDo)
+            BinaryOp::ConcatenationOp => {
+                let typ = concatenation_type(left_type, right_type);
+                BinaryExpr::new(op, left, right).to_texpr(typ)
             }
+            BinaryOp::PowerOp => BinaryExpr::new(op, left, right).to_texpr(Type::ToDo),
         }
     }
 }
@@ -1576,6 +1580,20 @@ impl Pragma {
 // Return a common type for implicit casting
 // Values of both types `ty1` and `ty2` should be cast to this
 // type and passed as operands to `op`.
+// The type of the concatenation `left ++ right` of two one-dimensional registers of the same kind.
+// Return `Type::ToDo` for other operands.
+fn concatenation_type(left: &Type, right: &Type) -> Type {
+    match (left, right) {
+        (Type::QubitArray(ArrayDims::D1(a)), Type::QubitArray(ArrayDims::D1(b))) => {
+            Type::QubitArray(ArrayDims::D1(a + b))
+        }
+        (Type::BitArray(ArrayDims::D1(a), _), Type::BitArray(ArrayDims::D1(b), _)) => {
+            Type::BitArray(ArrayDims::D1(a + b), IsConst::False)
+        }
+        _ => Type::ToDo,
+    }
+}
+
 pub fn implicit_cast_type(op: &ArithOp, ty1: &Type, ty2: &Type) -> Type {
     use ArithOp::*;
     match op {
