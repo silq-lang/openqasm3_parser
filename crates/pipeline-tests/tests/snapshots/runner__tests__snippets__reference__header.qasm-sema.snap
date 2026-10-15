@@ -5,9 +5,9 @@ expression: sema_snap
 id: tests/snippets/reference/header.qasm
 expect-sema: Todo
 --- sema ---
-ok: false
+ok: true
 panicked: false
-errors: 1
+errors: 0
 --- asg ---
 InputDeclaration(InputDeclaration { name: Ok(SymbolId(39)) })
 

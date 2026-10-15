@@ -515,7 +515,7 @@ bit[2] out;
 out[0] = measure $0;
 "#;
     let (program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
-    assert_eq!(errors.len(), 1);
+    assert!(errors.is_empty());
     assert_eq!(program.len(), 2);
 }
 
@@ -1467,4 +1467,27 @@ fn test_from_string_power_op() {
         panic!("expected BinaryExpr");
     };
     assert_eq!(bin_expr.op(), &asg::BinaryOp::PowerOp);
+}
+
+#[test]
+fn test_from_string_version_string() {
+    let code = r##"
+OPENQASM 3.0;
+int a = 1;
+"##;
+    let (program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert!(errors.is_empty());
+    assert_eq!(program.len(), 1);
+    let version = program.version().unwrap();
+    assert_eq!((version.major(), version.minor()), (3, 0));
+}
+
+#[test]
+#[should_panic(expected = "OpenQASM version cannot be set more than once")]
+fn test_from_string_version_string_twice() {
+    let code = r##"
+OPENQASM 3.0;
+OPENQASM 3.0;
+"##;
+    parse_string(code);
 }

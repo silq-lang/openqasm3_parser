@@ -536,10 +536,16 @@ fn stmt_to_asg_stmt(stmt: synast::Stmt, context: &mut Context) -> Option<asg::St
         synast::Stmt::ExprStmt(expr_stmt) => expr_stmt_to_asg_stmt(expr_stmt, context),
 
         synast::Stmt::VersionString(version_string) => {
-            // let version = version_string.version().unwrap().version().unwrap();
-            //            not_impl!(context, version_string)
-            context.insert_error(NotImplementedError, &version_string);
-            // Better None than NullStmt.
+            // The lexer stores "OPENQASM x.y" as a single token, so parse the text of the node.
+            // Malformed version strings are rejected by the parser, so this should succeed.
+            let text = synast::AstNode::syntax(&version_string).text().to_string();
+            let version = parse_version(&text);
+            match version {
+                // Panics if the version has already been set.
+                Some(version) => context.program.set_version(version),
+                None => context.insert_error(NotImplementedError, &version_string),
+            }
+            // The version is recorded in the program, not as a statement.
             None
         }
 
@@ -1028,6 +1034,20 @@ fn expression_list_to_asg_texpr(
         .exprs()
         .filter_map(|x| expr_to_asg_texpr(Some(x), context))
         .collect()
+}
+
+// Parse a version statement such as "OPENQASM 3.0;" or "OPENQASM 3;" into major and minor parts.
+fn parse_version(text: &str) -> Option<asg::OpenQASMVersion> {
+    let text = text
+        .strip_prefix("OPENQASM")?
+        .trim()
+        .trim_end_matches(';')
+        .trim();
+    let (major, minor) = text.split_once('.').unwrap_or((text, "0"));
+    Some(asg::OpenQASMVersion::new(
+        major.parse().ok()?,
+        minor.parse().ok()?,
+    ))
 }
 
 fn binary_op_to_asg_type(synast_op: synast::BinaryOp) -> asg::BinaryOp {
