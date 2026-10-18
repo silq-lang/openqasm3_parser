@@ -913,7 +913,10 @@ fn gate_call_expr_to_asg_stmt(
             }
         }
         let num_qubits: usize = gate_operands.len();
-        if def_num_qubits != num_qubits {
+        // `ctrl` and `negctrl` modifiers add control qubits to those of the gate definition.
+        // If a control count is not an integer literal, we can't check the number of qubits here.
+        let num_ctrl_qubits = num_control_qubits(&modifiers);
+        if num_ctrl_qubits.is_some_and(|n| def_num_qubits + n != num_qubits) {
             if num_qubits == 0 {
                 // This probably can't happen because if there are no qubit args,
                 // then the call is not recognized syntactially as a gate call.
@@ -932,6 +935,23 @@ fn gate_call_expr_to_asg_stmt(
         gate_operands,
         modifiers,
     )))
+}
+
+// Return the total number of control qubits added by `ctrl` and `negctrl` modifiers,
+// or `None` if some modifier has a control count that is not an integer literal.
+fn num_control_qubits(modifiers: &[asg::GateModifier]) -> Option<usize> {
+    modifiers.iter().try_fold(0, |acc, modifier| match modifier {
+        asg::GateModifier::Ctrl(None) | asg::GateModifier::NegCtrl(None) => Some(acc + 1),
+        asg::GateModifier::Ctrl(Some(texpr)) | asg::GateModifier::NegCtrl(Some(texpr)) => {
+            match texpr.expression() {
+                asg::Expr::Literal(asg::Literal::Int(int_lit)) if *int_lit.sign() => {
+                    usize::try_from(*int_lit.value()).ok().map(|n| acc + n)
+                }
+                _ => None,
+            }
+        }
+        asg::GateModifier::Inv | asg::GateModifier::Pow(_) => Some(acc),
+    })
 }
 
 fn call_expr_to_asg_texpr(call_expr: synast::CallExpr, context: &mut Context) -> asg::TExpr {

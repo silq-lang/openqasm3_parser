@@ -453,12 +453,41 @@ inv @ h q;
 fn test_from_string_mult_mod_gate_call() {
     let code = r#"
 gate h q {}
-qubit q;
-ctrl(3) @ inv @ h q;
+qubit[4] q;
+ctrl(3) @ inv @ h q[0], q[1], q[2], q[3];
 "#;
     let (program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
     assert!(errors.is_empty());
     assert_eq!(program.len(), 3);
+}
+
+#[test]
+fn test_from_string_ctrl_gate_call_num_qubits() {
+    let code = r#"
+gate h q {}
+qubit r;
+qubit[2] q;
+ctrl @ h r, q[1];
+negctrl @ ctrl @ h r, q[0], q[1];
+"#;
+    let (program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert!(errors.is_empty());
+    assert_eq!(program.len(), 5);
+}
+
+#[test]
+fn test_from_string_ctrl_gate_call_wrong_num_qubits() {
+    let code = r#"
+gate h q {}
+qubit r;
+ctrl @ h r;
+"#;
+    let (_program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert_eq!(errors.len(), 1);
+    assert!(matches!(
+        errors.first().unwrap().kind(),
+        SemanticErrorKind::NumGateQubitsError
+    ));
 }
 
 #[test]
