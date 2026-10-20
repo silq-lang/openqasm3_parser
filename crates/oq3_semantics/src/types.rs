@@ -280,6 +280,25 @@ impl Type {
         }
     }
 
+    /// Return a copy of the type with the `const` attribute set to `is_const`.
+    /// Types without a `const` attribute are returned unchanged.
+    pub fn with_const(&self, is_const: IsConst) -> Type {
+        use Type::*;
+        match self {
+            Bit(_) => Bit(is_const),
+            Int(w, _) => Int(*w, is_const),
+            UInt(w, _) => UInt(*w, is_const),
+            Float(w, _) => Float(*w, is_const),
+            Angle(w, _) => Angle(*w, is_const),
+            Complex(w, _) => Complex(*w, is_const),
+            Bool(_) => Bool(is_const),
+            Duration(_) => Duration(is_const),
+            Stretch(_) => Stretch(is_const),
+            BitArray(dims, _) => BitArray(dims.clone(), is_const),
+            _ => self.clone(),
+        }
+    }
+
     /// Return `true` if the type is a qubit or qubit register.
     pub fn is_quantum(&self) -> bool {
         matches!(

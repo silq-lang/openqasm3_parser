@@ -1700,3 +1700,127 @@ bit[2] e = b ++ c;
         &Type::BitArray(ArrayDims::D1(7), IsConst::False)
     );
 }
+
+fn builtin_call_from_expr_stmt(stmt: &asg::Stmt) -> (asg::BuiltinFunction, Type) {
+    let asg::Stmt::ExprStmt(texpr) = stmt else {
+        panic!("expected ExprStmt");
+    };
+    let asg::Expr::BuiltinCall(call) = texpr.expression() else {
+        panic!("expected BuiltinCall");
+    };
+    (call.function(), texpr.get_type().clone())
+}
+
+#[test]
+fn test_from_string_builtin_functions() {
+    let code = r##"
+float[32] x;
+angle a;
+complex[float[64]] z;
+bit[8] b;
+uint[16] u;
+arccos(x);
+arcsin(x);
+arctan(x);
+ceiling(x);
+floor(x);
+sin(a);
+cos(x);
+tan(1);
+exp(z);
+log(x);
+sqrt(2.0);
+real(z);
+imag(z);
+mod(5, 2);
+mod(x, 2.0);
+popcount(b);
+rotl(b, 1);
+rotr(u, 2);
+"##;
+    let (program, errors, _symbol_table, have_syntax_errors) = parse_string(code);
+    assert!(!have_syntax_errors);
+    assert!(errors.is_empty());
+    use asg::BuiltinFunction::*;
+    let float32 = Type::Float(Some(32), IsConst::False);
+    let expected = [
+        (Arccos, float32.clone()),
+        (Arcsin, float32.clone()),
+        (Arctan, float32.clone()),
+        (Ceiling, float32.clone()),
+        (Floor, float32.clone()),
+        (Sin, Type::Float(None, IsConst::False)),
+        (Cos, float32.clone()),
+        (Tan, Type::Float(None, IsConst::True)),
+        (Exp, Type::Complex(Some(64), IsConst::False)),
+        (Log, float32.clone()),
+        (Sqrt, Type::Float(Some(64), IsConst::True)),
+        (Real, Type::Float(Some(64), IsConst::False)),
+        (Imag, Type::Float(Some(64), IsConst::False)),
+        (Mod, Type::Int(Some(128), IsConst::True)),
+        (Mod, Type::Float(Some(64), IsConst::False)),
+        (Popcount, Type::UInt(None, IsConst::False)),
+        (Rotl, Type::BitArray(ArrayDims::D1(8), IsConst::False)),
+        (Rotr, Type::UInt(Some(16), IsConst::False)),
+    ];
+    assert_eq!(program.len(), 5 + expected.len());
+    for (stmt, expected) in program[5..].iter().zip(expected) {
+        assert_eq!(builtin_call_from_expr_stmt(stmt), expected);
+    }
+}
+
+#[test]
+fn test_from_string_builtin_errors() {
+    let code = r##"
+qubit q;
+bit[2] b;
+complex z;
+sin(1, 2);
+sqrt(q);
+popcount(1.0);
+rotl(b, 1.0);
+mod(b, 1);
+log(z);
+"##;
+    let (_program, errors, _symbol_table, have_syntax_errors) = parse_string(code);
+    assert!(!have_syntax_errors);
+    let kinds: Vec<_> = errors.iter().map(|e| format!("{:?}", e.kind())).collect();
+    assert_eq!(
+        kinds,
+        [
+            "NumDefParamsError",
+            "IncompatibleTypesError",
+            "IncompatibleTypesError",
+            "IncompatibleTypesError",
+            "IncompatibleTypesError",
+            "IncompatibleTypesError",
+        ]
+    );
+}
+
+// A user-defined subroutine shadows a built-in function.
+#[test]
+fn test_from_string_builtin_shadowed() {
+    let code = r##"
+def sin(int x) -> int { return x; }
+sin(1);
+"##;
+    let (program, errors, _symbol_table, have_syntax_errors) = parse_string(code);
+    assert!(!have_syntax_errors);
+    assert!(errors.is_empty());
+    let asg::Stmt::ExprStmt(texpr) = &program[1] else {
+        panic!("expected ExprStmt");
+    };
+    assert!(matches!(texpr.expression(), asg::Expr::SubroutineCall(_)));
+}
+
+// Calling an undefined function is an error, not a panic.
+#[test]
+fn test_from_string_call_undefined() {
+    let code = r##"
+foo(1);
+"##;
+    let (_program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert_eq!(errors.len(), 1);
+    assert!(matches!(errors[0].kind(), SemanticErrorKind::UndefVarError));
+}

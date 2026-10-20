@@ -940,18 +940,20 @@ fn gate_call_expr_to_asg_stmt(
 // Return the total number of control qubits added by `ctrl` and `negctrl` modifiers,
 // or `None` if some modifier has a control count that is not an integer literal.
 fn num_control_qubits(modifiers: &[asg::GateModifier]) -> Option<usize> {
-    modifiers.iter().try_fold(0, |acc, modifier| match modifier {
-        asg::GateModifier::Ctrl(None) | asg::GateModifier::NegCtrl(None) => Some(acc + 1),
-        asg::GateModifier::Ctrl(Some(texpr)) | asg::GateModifier::NegCtrl(Some(texpr)) => {
-            match texpr.expression() {
-                asg::Expr::Literal(asg::Literal::Int(int_lit)) if *int_lit.sign() => {
-                    usize::try_from(*int_lit.value()).ok().map(|n| acc + n)
+    modifiers
+        .iter()
+        .try_fold(0, |acc, modifier| match modifier {
+            asg::GateModifier::Ctrl(None) | asg::GateModifier::NegCtrl(None) => Some(acc + 1),
+            asg::GateModifier::Ctrl(Some(texpr)) | asg::GateModifier::NegCtrl(Some(texpr)) => {
+                match texpr.expression() {
+                    asg::Expr::Literal(asg::Literal::Int(int_lit)) if *int_lit.sign() => {
+                        usize::try_from(*int_lit.value()).ok().map(|n| acc + n)
+                    }
+                    _ => None,
                 }
-                _ => None,
             }
-        }
-        asg::GateModifier::Inv | asg::GateModifier::Pow(_) => Some(acc),
-    })
+            asg::GateModifier::Inv | asg::GateModifier::Pow(_) => Some(acc),
+        })
 }
 
 fn call_expr_to_asg_texpr(call_expr: synast::CallExpr, context: &mut Context) -> asg::TExpr {
@@ -959,13 +961,35 @@ fn call_expr_to_asg_texpr(call_expr: synast::CallExpr, context: &mut Context) ->
         .arg_list()
         .map(|ex| expression_list_to_asg_texpr(ex.expression_list().unwrap(), context));
     let subroutine_id = call_expr.identifier();
-    let subroutine_name = call_expr.identifier().unwrap().string();
+    let subroutine_name = subroutine_id.as_ref().unwrap().string();
+    // A user-defined symbol shadows a built-in function of the same name.
+    if let Some(function) = asg::BuiltinFunction::from_name(subroutine_name.as_ref()) {
+        if context
+            .symbol_table()
+            .lookup(subroutine_name.as_ref())
+            .is_err()
+        {
+            return builtin_call_to_asg_texpr(
+                function,
+                param_list.unwrap_or_default(),
+                &call_expr,
+                context,
+            );
+        }
+    }
     let (symbol_result, call_type) = context
         .lookup_symbol(subroutine_name.as_ref(), subroutine_id.as_ref().unwrap())
         .as_tuple();
     let def_type = match call_type {
         Type::SubroutineDef(def_type) => def_type,
-        _ => panic!("programming error: expected Type::Def variant"),
+        // Undefined symbol. The error has already been recorded.
+        Type::Undefined => {
+            return asg::SubroutineCall::new(symbol_result, param_list).to_texpr(Type::Undefined)
+        }
+        _ => {
+            context.insert_error(IncompatibleTypesError, &call_expr);
+            return asg::SubroutineCall::new(symbol_result, param_list).to_texpr(Type::Undefined);
+        }
     };
     let expected_num_params = def_type.num_params;
     // number of params actually passed in call.
@@ -978,6 +1002,31 @@ fn call_expr_to_asg_texpr(call_expr: synast::CallExpr, context: &mut Context) ->
     }
     let typ = def_type.return_type;
     asg::SubroutineCall::new(symbol_result, param_list).to_texpr(*typ)
+}
+
+fn builtin_call_to_asg_texpr(
+    function: asg::BuiltinFunction,
+    args: Vec<asg::TExpr>,
+    call_expr: &synast::CallExpr,
+    context: &mut Context,
+) -> asg::TExpr {
+    let typ = if args.len() != function.num_args() {
+        context.insert_error(NumDefParamsError, &call_expr.arg_list().unwrap());
+        Type::Undefined
+    } else {
+        let arg_types: Vec<&Type> = args.iter().map(|arg| arg.get_type()).collect();
+        match function.return_type(&arg_types) {
+            Some(typ) => typ,
+            None => {
+                // Don't report a second error for arguments that are already erroneous.
+                if !arg_types.iter().any(|ty| matches!(ty, Type::Undefined)) {
+                    context.insert_error(IncompatibleTypesError, call_expr);
+                }
+                Type::Undefined
+            }
+        }
+    };
+    asg::BuiltinCall::new(function, args).to_texpr(typ)
 }
 
 fn gate_operand_to_asg_texpr(

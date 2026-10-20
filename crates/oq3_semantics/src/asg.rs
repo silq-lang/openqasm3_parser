@@ -127,6 +127,7 @@ pub enum Expr {
     GateOperand(GateOperand),
     Return(Box<ReturnExpression>),
     SubroutineCall(SubroutineCall),
+    BuiltinCall(BuiltinCall),
     MeasureExpression(Box<MeasureExpression>),
     SetExpression(SetExpression),
     RangeExpression(Box<RangeExpression>),
@@ -782,6 +783,164 @@ impl SubroutineCall {
 
     pub fn to_expr(self) -> Expr {
         Expr::SubroutineCall(self)
+    }
+
+    pub fn to_texpr(self, typ: Type) -> TExpr {
+        TExpr::new(self.to_expr(), typ)
+    }
+}
+
+/// The built-in constant expression functions, together with `real` and `imag`.
+/// See <https://openqasm.com/language/types.html#built-in-constant-expression-functions>
+/// There is no `pow` function: it conflicts with the `pow` gate modifier. Use `**` instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BuiltinFunction {
+    Arccos,
+    Arcsin,
+    Arctan,
+    Ceiling,
+    Cos,
+    Exp,
+    Floor,
+    Log,
+    Mod,
+    Imag,
+    Popcount,
+    Real,
+    Rotl,
+    Rotr,
+    Sin,
+    Sqrt,
+    Tan,
+}
+
+impl BuiltinFunction {
+    pub fn from_name(name: &str) -> Option<BuiltinFunction> {
+        use BuiltinFunction::*;
+        let function = match name {
+            "arccos" => Arccos,
+            "arcsin" => Arcsin,
+            "arctan" => Arctan,
+            "ceiling" => Ceiling,
+            "cos" => Cos,
+            "exp" => Exp,
+            "floor" => Floor,
+            "log" => Log,
+            "mod" => Mod,
+            "imag" => Imag,
+            "popcount" => Popcount,
+            "real" => Real,
+            "rotl" => Rotl,
+            "rotr" => Rotr,
+            "sin" => Sin,
+            "sqrt" => Sqrt,
+            "tan" => Tan,
+            _ => return None,
+        };
+        Some(function)
+    }
+
+    pub fn name(&self) -> &'static str {
+        use BuiltinFunction::*;
+        match self {
+            Arccos => "arccos",
+            Arcsin => "arcsin",
+            Arctan => "arctan",
+            Ceiling => "ceiling",
+            Cos => "cos",
+            Exp => "exp",
+            Floor => "floor",
+            Log => "log",
+            Mod => "mod",
+            Imag => "imag",
+            Popcount => "popcount",
+            Real => "real",
+            Rotl => "rotl",
+            Rotr => "rotr",
+            Sin => "sin",
+            Sqrt => "sqrt",
+            Tan => "tan",
+        }
+    }
+
+    pub fn num_args(&self) -> usize {
+        use BuiltinFunction::*;
+        match self {
+            Mod | Rotl | Rotr => 2,
+            _ => 1,
+        }
+    }
+
+    /// Return the type of a call to this function with arguments of types `arg_types`,
+    /// or `None` if the arguments have incompatible types. The result is `const` if and
+    /// only if all arguments are `const`.
+    pub fn return_type(&self, arg_types: &[&Type]) -> Option<Type> {
+        use BuiltinFunction::*;
+        use Type::*;
+        let is_const = IsConst::from(arg_types.iter().all(|ty| ty.is_const()));
+        match (self, arg_types) {
+            (Arccos | Arcsin | Arctan | Ceiling | Floor | Log, [ty]) => match ty {
+                Float(width, _) => Some(Float(*width, is_const)),
+                Int(..) | UInt(..) => Some(Float(None, is_const)),
+                _ => None,
+            },
+            (Cos | Sin | Tan, [ty]) => match ty {
+                Float(width, _) => Some(Float(*width, is_const)),
+                Int(..) | UInt(..) | Angle(..) => Some(Float(None, is_const)),
+                _ => None,
+            },
+            (Exp | Sqrt, [ty]) => match ty {
+                Float(width, _) => Some(Float(*width, is_const)),
+                Complex(width, _) => Some(Complex(*width, is_const)),
+                Int(..) | UInt(..) => Some(Float(None, is_const)),
+                _ => None,
+            },
+            (Mod, [ty1, ty2]) => match (ty1, ty2) {
+                (Int(..) | UInt(..) | Float(..), Int(..) | UInt(..) | Float(..)) => {
+                    Some(types::promote_types(ty1, ty2).with_const(is_const))
+                }
+                _ => None,
+            },
+            // The component type of a complex number.
+            (Real | Imag, [ty]) => match ty {
+                Complex(width, _) | Float(width, _) => Some(Float(*width, is_const)),
+                Int(..) | UInt(..) => Some(Float(None, is_const)),
+                _ => None,
+            },
+            (Popcount, [Bit(..) | BitArray(ArrayDims::D1(_), _)]) => Some(UInt(None, is_const)),
+            (Rotl | Rotr, [ty1, ty2]) => match (ty1, ty2) {
+                (Bit(..) | BitArray(ArrayDims::D1(_), _) | UInt(..), Int(..) | UInt(..)) => {
+                    Some(ty1.with_const(is_const))
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
+/// A call to one of the built-in constant expression functions, such as `sin(x)` or `mod(a, b)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BuiltinCall {
+    function: BuiltinFunction,
+    args: Vec<TExpr>,
+}
+
+impl BuiltinCall {
+    pub fn new(function: BuiltinFunction, args: Vec<TExpr>) -> BuiltinCall {
+        BuiltinCall { function, args }
+    }
+
+    pub fn function(&self) -> BuiltinFunction {
+        self.function
+    }
+
+    pub fn args(&self) -> &[TExpr] {
+        &self.args
+    }
+
+    pub fn to_expr(self) -> Expr {
+        Expr::BuiltinCall(self)
     }
 
     pub fn to_texpr(self, typ: Type) -> TExpr {
