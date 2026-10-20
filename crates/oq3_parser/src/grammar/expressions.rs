@@ -207,6 +207,10 @@ enum Associativity {
 ///
 /// Returns (binding power : u8, operator : SyntaxKind, associativity : Associativity)
 /// Look at canonical example: `+` has bp 10 and `*` has bp 11.
+/// Binding power of `**`. Also used for the operand of prefix ops, so that
+/// `-a ** b` parses as `-(a ** b)`.
+const POW_BP: u8 = 13;
+
 #[rustfmt::skip]
 fn current_op(p: &Parser<'_>) -> (u8, SyntaxKind, Associativity) {
     use Associativity::*;
@@ -237,7 +241,8 @@ fn current_op(p: &Parser<'_>) -> (u8, SyntaxKind, Associativity) {
         T![+] if p.at(T![+=])  => (1,  T![+=],  Right),
         // `++` is the concatenation op and should have some low value for bp.
         T![+] if p.at(T![++])  => (2,  T![++],  Left),
-        T![*] if p.at(T![**])  => (7,  T![**],  Left),
+        // `**` binds tighter than `*` and than prefix ops, and is right associative.
+        T![*] if p.at(T![**])  => (POW_BP, T![**], Right),
         T![+]                  => (10, T![+],   Left),
         T![^] if p.at(T![^=])  => (1,  T![^=],  Right),
         T![^]                  => (7,  T![^],   Left),
@@ -357,7 +362,7 @@ fn lhs(p: &mut Parser<'_>, r: Restrictions) -> Option<(CompletedMarker, BlockLik
         }
     };
     // parse the interior of the unary expression
-    expr_bp(p, None, r, 255);
+    expr_bp(p, None, r, POW_BP);
     let cm = m.complete(p, kind);
     Some((cm, BlockLike::NotBlock))
 }

@@ -1495,7 +1495,47 @@ fn test_from_string_power_op() {
     let asg::Expr::BinaryExpr(bin_expr) = expr_from_expr_stmt(&program[0]) else {
         panic!("expected BinaryExpr");
     };
-    assert_eq!(bin_expr.op(), &asg::BinaryOp::PowerOp);
+    assert_eq!(bin_expr.op(), &asg::BinaryOp::ArithOp(asg::ArithOp::Pow));
+}
+
+// `**` binds tighter than `*` and is right associative.
+#[test]
+fn test_from_string_power_op_precedence() {
+    let code = r##"
+2 * 3 ** 2 ** 2;
+"##;
+    let (program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert!(errors.is_empty());
+    let asg::Expr::BinaryExpr(mul) = expr_from_expr_stmt(&program[0]) else {
+        panic!("expected BinaryExpr");
+    };
+    assert_eq!(mul.op(), &asg::BinaryOp::ArithOp(asg::ArithOp::Mul));
+    let asg::Expr::BinaryExpr(pow) = mul.right().expression() else {
+        panic!("expected BinaryExpr");
+    };
+    assert_eq!(pow.op(), &asg::BinaryOp::ArithOp(asg::ArithOp::Pow));
+    assert!(matches!(pow.left().expression(), asg::Expr::Literal(_)));
+    let asg::Expr::BinaryExpr(inner) = pow.right().expression() else {
+        panic!("expected BinaryExpr");
+    };
+    assert_eq!(inner.op(), &asg::BinaryOp::ArithOp(asg::ArithOp::Pow));
+}
+
+// `-2 ** 2` is `-(2 ** 2)`.
+#[test]
+fn test_from_string_power_op_unary_minus() {
+    let code = r##"
+-2 ** 2;
+"##;
+    let (program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert!(errors.is_empty());
+    let asg::Expr::UnaryExpr(neg) = expr_from_expr_stmt(&program[0]) else {
+        panic!("expected UnaryExpr");
+    };
+    assert!(matches!(
+        neg.operand().expression(),
+        asg::Expr::BinaryExpr(_)
+    ));
 }
 
 #[test]

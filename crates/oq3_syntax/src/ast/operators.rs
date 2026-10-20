@@ -34,7 +34,6 @@ pub enum BinaryOp {
     ArithOp(ArithOp),
     CmpOp(CmpOp),
     ConcatenationOp,
-    PowerOp,
     // FIXME: Don't we want to remove this?
     Assignment { op: Option<ArithOp> },
 }
@@ -71,6 +70,7 @@ pub enum ArithOp {
     BitXor,
     BitOr,
     BitAnd,
+    Pow,
 }
 
 impl fmt::Display for LogicOp {
@@ -96,6 +96,7 @@ impl fmt::Display for ArithOp {
             ArithOp::BitXor => "^",
             ArithOp::BitOr => "|",
             ArithOp::BitAnd => "&",
+            ArithOp::Pow => "**",
         };
         f.write_str(res)
     }
@@ -134,7 +135,6 @@ impl fmt::Display for BinaryOp {
             BinaryOp::ArithOp(op) => fmt::Display::fmt(op, f),
             BinaryOp::CmpOp(op) => fmt::Display::fmt(op, f),
             BinaryOp::ConcatenationOp => fmt::Display::fmt("++", f),
-            BinaryOp::PowerOp => fmt::Display::fmt("**", f),
             BinaryOp::Assignment { op } => {
                 if let Some(op) = op {
                     fmt::Display::fmt(op, f)?;

@@ -1269,7 +1269,6 @@ pub enum BinaryOp {
     CmpOp(CmpOp),
     LogicOp(LogicOp),
     ConcatenationOp,
-    PowerOp,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1285,6 +1284,7 @@ pub enum ArithOp {
     BitXOr,
     BitOr,
     BitAnd,
+    Pow,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1355,7 +1355,6 @@ impl BinaryExpr {
                 let typ = concatenation_type(left_type, right_type);
                 BinaryExpr::new(op, left, right).to_texpr(typ)
             }
-            BinaryOp::PowerOp => BinaryExpr::new(op, left, right).to_texpr(Type::ToDo),
         }
     }
 }
@@ -1597,7 +1596,7 @@ fn concatenation_type(left: &Type, right: &Type) -> Type {
 pub fn implicit_cast_type(op: &ArithOp, ty1: &Type, ty2: &Type) -> Type {
     use ArithOp::*;
     match op {
-        Add | Sub | Mul => types::promote_types(ty1, ty2),
+        Add | Sub | Mul | Pow => types::promote_types(ty1, ty2),
 
         // TODO: the type promotion here is likely not correct.
         Mod | Rem | Shl | Shr | BitXOr | BitOr | BitAnd => types::promote_types(ty1, ty2),

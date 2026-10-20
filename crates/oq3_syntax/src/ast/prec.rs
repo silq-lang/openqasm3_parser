@@ -127,7 +127,6 @@ impl Expr {
                         And => (9, 10),
                     },
                     ConcatenationOp => (11, 11),
-                    PowerOp => (11, 11),
                     CmpOp(_) => (11, 11),
                     ArithOp(op) => match op {
                         BitOr => (13, 14),
@@ -136,6 +135,8 @@ impl Expr {
                         Shl | Shr => (19, 20),
                         Add | Sub => (21, 22),
                         Mul | Div | Rem => (23, 24),
+                        // Right associative, and binds tighter than prefix ops: `-a ** b` is `-(a ** b)`
+                        Pow => (28, 27),
                     },
                 }
             }

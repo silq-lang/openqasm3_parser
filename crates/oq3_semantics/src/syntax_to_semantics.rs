@@ -1092,6 +1092,7 @@ fn binary_op_to_asg_type(synast_op: synast::BinaryOp) -> asg::BinaryOp {
                 BitOr => ArithOp(asg::ArithOp::BitOr),
                 BitXor => ArithOp(asg::ArithOp::BitXOr),
                 BitAnd => ArithOp(asg::ArithOp::BitAnd),
+                Pow => ArithOp(asg::ArithOp::Pow),
             }
         }
         synast::BinaryOp::CmpOp(cmp_op) => {
@@ -1124,7 +1125,6 @@ fn binary_op_to_asg_type(synast_op: synast::BinaryOp) -> asg::BinaryOp {
             synast::LogicOp::Or => asg::BinaryOp::LogicOp(asg::LogicOp::Or),
         },
         synast::BinaryOp::ConcatenationOp => asg::BinaryOp::ConcatenationOp,
-        synast::BinaryOp::PowerOp => asg::BinaryOp::PowerOp,
         synast::BinaryOp::Assignment { .. } => panic!("Unsupported binary operator"),
     }
 }

@@ -128,6 +128,7 @@ impl ast::BinExpr {
                 T![^]  => BinaryOp::ArithOp(ArithOp::BitXor),
                 T![|]  => BinaryOp::ArithOp(ArithOp::BitOr),
                 T![&]  => BinaryOp::ArithOp(ArithOp::BitAnd),
+                T![**] => BinaryOp::ArithOp(ArithOp::Pow),
 
                 T![=]   => BinaryOp::Assignment { op: None },
                 T![+=]  => BinaryOp::Assignment { op: Some(ArithOp::Add) },
@@ -141,7 +142,6 @@ impl ast::BinExpr {
                 T![|=]  => BinaryOp::Assignment { op: Some(ArithOp::BitOr) },
                 T![&=]  => BinaryOp::Assignment { op: Some(ArithOp::BitAnd) },
                 T![++] => BinaryOp::ConcatenationOp,
-                T![**] => BinaryOp::PowerOp,
 
                 _ => return None,
             };
