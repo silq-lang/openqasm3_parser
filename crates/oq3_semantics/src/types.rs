@@ -459,6 +459,14 @@ fn promote_base_type(ty1: &Type, ty2: &Type) -> Type {
     }
 }
 
+/// Is there an implicit cast from `from` to `to` on assignment that is not
+/// covered by numeric promotion? The spec allows implicit casts between
+/// `bool` and `bit` in both directions.
+pub fn is_implicit_bool_bit_cast(to: &Type, from: &Type) -> bool {
+    use Type::*;
+    matches!((to, from), (Bit(..), Bool(..)) | (Bool(..), Bit(..)))
+}
+
 /// Can the literal type be cast to type `ty1` for assignment?
 /// The width of a literal is a fiction that is not in the spec.
 /// So when casting, the width does not matter.

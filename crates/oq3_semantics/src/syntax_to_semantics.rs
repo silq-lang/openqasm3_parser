@@ -1381,6 +1381,10 @@ fn classical_declaration_statement_to_asg_stmt(
                 return declare_classical_helper(symbol_id, Some(initializer), context);
             }
         }
+        if types::is_implicit_bool_bit_cast(&lhs_type, init_type) {
+            let new_initializer = asg::Cast::new(initializer, lhs_type.clone()).to_texpr();
+            return declare_classical_helper(symbol_id, Some(new_initializer), context);
+        }
         let promoted_type = types::promote_types_not_equal(&lhs_type, init_type);
         let new_initializer = if types::equal_up_to_constness(&promoted_type, &lhs_type) {
             // Very often `promoted_type` is correct. But it may be off by constness.
@@ -1509,7 +1513,9 @@ fn check_assignment_type(
     if expr_type == lhs_type || expr_type == &Type::ToDo {
         return expr;
     }
-    if expr_type.equal_up_to_dims(lhs_type) {
+    if types::is_implicit_bool_bit_cast(lhs_type, expr_type) {
+        expr = asg::Cast::new(expr, lhs_type.clone()).to_texpr();
+    } else if expr_type.equal_up_to_dims(lhs_type) {
         context.insert_error(IncompatibleDimensionError, assignment_stmt);
     } else if let asg::Expr::Literal(asg::Literal::Int(intlit)) = expr.expression() {
         // Cast positive integer literal to UInt

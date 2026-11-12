@@ -7,9 +7,10 @@ expect-lex: Ok
 --- source ---
 
 qubit q;
+qubit[3] c;
 gate g q {}
-ctrl(2) @ g q;
-negctrl(3) @ g q;
+ctrl(2) @ g c[0], c[1], q;
+negctrl(3) @ g c[0], c[1], c[2], q;
 pow(-1./2.) @ g q;
 inv @ g q;
 --- lexer ---
@@ -21,60 +22,98 @@ errors: 0
 [3] Ident "q" @7..8
 [4] Semi ";" @8..9
 [5] Whitespace "\n" @9..10
-[6] Ident "gate" @10..14
-[7] Whitespace " " @14..15
-[8] Ident "g" @15..16
-[9] Whitespace " " @16..17
-[10] Ident "q" @17..18
-[11] Whitespace " " @18..19
-[12] OpenBrace "{" @19..20
-[13] CloseBrace "}" @20..21
-[14] Whitespace "\n" @21..22
-[15] Ident "ctrl" @22..26
-[16] OpenParen "(" @26..27
-[17] Literal { kind: Int { base: Decimal, empty_int: false }, suffix_start: 1 } "2" @27..28
-[18] CloseParen ")" @28..29
-[19] Whitespace " " @29..30
-[20] At "@" @30..31
-[21] Whitespace " " @31..32
-[22] Ident "g" @32..33
-[23] Whitespace " " @33..34
-[24] Ident "q" @34..35
-[25] Semi ";" @35..36
-[26] Whitespace "\n" @36..37
-[27] Ident "negctrl" @37..44
-[28] OpenParen "(" @44..45
-[29] Literal { kind: Int { base: Decimal, empty_int: false }, suffix_start: 1 } "3" @45..46
-[30] CloseParen ")" @46..47
-[31] Whitespace " " @47..48
-[32] At "@" @48..49
-[33] Whitespace " " @49..50
-[34] Ident "g" @50..51
-[35] Whitespace " " @51..52
-[36] Ident "q" @52..53
-[37] Semi ";" @53..54
-[38] Whitespace "\n" @54..55
-[39] Ident "pow" @55..58
-[40] OpenParen "(" @58..59
-[41] Minus "-" @59..60
-[42] Literal { kind: Float { base: Decimal, empty_exponent: false }, suffix_start: 2 } "1." @60..62
-[43] Slash "/" @62..63
-[44] Literal { kind: Float { base: Decimal, empty_exponent: false }, suffix_start: 2 } "2." @63..65
-[45] CloseParen ")" @65..66
-[46] Whitespace " " @66..67
-[47] At "@" @67..68
-[48] Whitespace " " @68..69
-[49] Ident "g" @69..70
-[50] Whitespace " " @70..71
-[51] Ident "q" @71..72
-[52] Semi ";" @72..73
-[53] Whitespace "\n" @73..74
-[54] Ident "inv" @74..77
-[55] Whitespace " " @77..78
-[56] At "@" @78..79
-[57] Whitespace " " @79..80
-[58] Ident "g" @80..81
-[59] Whitespace " " @81..82
-[60] Ident "q" @82..83
-[61] Semi ";" @83..84
-[62] Whitespace "\n" @84..85
+[6] Ident "qubit" @10..15
+[7] OpenBracket "[" @15..16
+[8] Literal { kind: Int { base: Decimal, empty_int: false }, suffix_start: 1 } "3" @16..17
+[9] CloseBracket "]" @17..18
+[10] Whitespace " " @18..19
+[11] Ident "c" @19..20
+[12] Semi ";" @20..21
+[13] Whitespace "\n" @21..22
+[14] Ident "gate" @22..26
+[15] Whitespace " " @26..27
+[16] Ident "g" @27..28
+[17] Whitespace " " @28..29
+[18] Ident "q" @29..30
+[19] Whitespace " " @30..31
+[20] OpenBrace "{" @31..32
+[21] CloseBrace "}" @32..33
+[22] Whitespace "\n" @33..34
+[23] Ident "ctrl" @34..38
+[24] OpenParen "(" @38..39
+[25] Literal { kind: Int { base: Decimal, empty_int: false }, suffix_start: 1 } "2" @39..40
+[26] CloseParen ")" @40..41
+[27] Whitespace " " @41..42
+[28] At "@" @42..43
+[29] Whitespace " " @43..44
+[30] Ident "g" @44..45
+[31] Whitespace " " @45..46
+[32] Ident "c" @46..47
+[33] OpenBracket "[" @47..48
+[34] Literal { kind: Int { base: Decimal, empty_int: false }, suffix_start: 1 } "0" @48..49
+[35] CloseBracket "]" @49..50
+[36] Comma "," @50..51
+[37] Whitespace " " @51..52
+[38] Ident "c" @52..53
+[39] OpenBracket "[" @53..54
+[40] Literal { kind: Int { base: Decimal, empty_int: false }, suffix_start: 1 } "1" @54..55
+[41] CloseBracket "]" @55..56
+[42] Comma "," @56..57
+[43] Whitespace " " @57..58
+[44] Ident "q" @58..59
+[45] Semi ";" @59..60
+[46] Whitespace "\n" @60..61
+[47] Ident "negctrl" @61..68
+[48] OpenParen "(" @68..69
+[49] Literal { kind: Int { base: Decimal, empty_int: false }, suffix_start: 1 } "3" @69..70
+[50] CloseParen ")" @70..71
+[51] Whitespace " " @71..72
+[52] At "@" @72..73
+[53] Whitespace " " @73..74
+[54] Ident "g" @74..75
+[55] Whitespace " " @75..76
+[56] Ident "c" @76..77
+[57] OpenBracket "[" @77..78
+[58] Literal { kind: Int { base: Decimal, empty_int: false }, suffix_start: 1 } "0" @78..79
+[59] CloseBracket "]" @79..80
+[60] Comma "," @80..81
+[61] Whitespace " " @81..82
+[62] Ident "c" @82..83
+[63] OpenBracket "[" @83..84
+[64] Literal { kind: Int { base: Decimal, empty_int: false }, suffix_start: 1 } "1" @84..85
+[65] CloseBracket "]" @85..86
+[66] Comma "," @86..87
+[67] Whitespace " " @87..88
+[68] Ident "c" @88..89
+[69] OpenBracket "[" @89..90
+[70] Literal { kind: Int { base: Decimal, empty_int: false }, suffix_start: 1 } "2" @90..91
+[71] CloseBracket "]" @91..92
+[72] Comma "," @92..93
+[73] Whitespace " " @93..94
+[74] Ident "q" @94..95
+[75] Semi ";" @95..96
+[76] Whitespace "\n" @96..97
+[77] Ident "pow" @97..100
+[78] OpenParen "(" @100..101
+[79] Minus "-" @101..102
+[80] Literal { kind: Float { base: Decimal, empty_exponent: false }, suffix_start: 2 } "1." @102..104
+[81] Slash "/" @104..105
+[82] Literal { kind: Float { base: Decimal, empty_exponent: false }, suffix_start: 2 } "2." @105..107
+[83] CloseParen ")" @107..108
+[84] Whitespace " " @108..109
+[85] At "@" @109..110
+[86] Whitespace " " @110..111
+[87] Ident "g" @111..112
+[88] Whitespace " " @112..113
+[89] Ident "q" @113..114
+[90] Semi ";" @114..115
+[91] Whitespace "\n" @115..116
+[92] Ident "inv" @116..119
+[93] Whitespace " " @119..120
+[94] At "@" @120..121
+[95] Whitespace " " @121..122
+[96] Ident "g" @122..123
+[97] Whitespace " " @123..124
+[98] Ident "q" @124..125
+[99] Semi ";" @125..126
+[100] Whitespace "\n" @126..127

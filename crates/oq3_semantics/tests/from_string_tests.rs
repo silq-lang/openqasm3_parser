@@ -1048,6 +1048,29 @@ yy = xx;
     ));
 }
 
+// Implicit casts between bool and bit are allowed on assignment.
+#[test]
+fn test_from_string_check_assign_types_bool_bit() {
+    let code = r##"
+bit m;
+bit v;
+bool c;
+v = (m == true);
+c = m;
+bit w = (m == true);
+bool d = v;
+"##;
+    let (program, errors, _symbol_table, _have_syntax_errors) = parse_string(code);
+    assert_eq!(errors.len(), 0);
+    match &program[3] {
+        asg::Stmt::Assignment(assign) => {
+            assert!(matches!(assign.rvalue().expression(), asg::Expr::Cast(_)));
+            assert_eq!(assign.rvalue().get_type(), &Type::Bit(IsConst::False));
+        }
+        _ => unreachable!(),
+    }
+}
+
 #[test]
 fn test_from_string_imaginary_int_literal_1() {
     let code = r##"
