@@ -147,6 +147,8 @@ fn _param_list_openqasm(p: &mut Parser<'_>, flavor: DefFlavor) {
 
     // Parse items until EOF or an end token is seen.
     while !p.at(EOF) && !at_list_end_token(p, flavor) {
+        // Used below to guarantee that each iteration consumes at least one token.
+        let start_pos = p.position();
         let m = p.start();
 
         let inner_array_literal = p.at(T!['{']);
@@ -211,6 +213,17 @@ fn _param_list_openqasm(p: &mut Parser<'_>, flavor: DefFlavor) {
         } else {
             // Found the expected comma; consume and continue.
             p.bump(T![,]);
+        }
+
+        // If neither the item parser nor the comma check consumed anything
+        // (e.g. a token in PARAM_FIRST that is not a valid type or name),
+        // skip the offending token so the loop cannot spin forever.
+        if p.position() == start_pos {
+            if p.at(T!['{']) || p.at(T!['}']) {
+                // `err_and_bump` does not consume curlies.
+                break;
+            }
+            p.err_and_bump("unexpected token in parameter list");
         }
     }
 

@@ -325,3 +325,35 @@ z + int[32](x);
     let parse = SourceFile::parse(code);
     assert_eq!(parse.errors.len(), 0);
 }
+
+// Regression tests: the parameter-list loop in `_param_list_openqasm` must
+// consume at least one token per iteration. These inputs used to spin forever,
+// pushing error events until memory was exhausted.
+#[test]
+fn parse_def_param_no_progress_unknown_type_test() {
+    let code = r##"
+OPENQASM 3.0;
+def f(n:N){}
+    "##;
+    let parse = SourceFile::parse(code);
+    assert!(!parse.errors.is_empty());
+}
+
+#[test]
+fn parse_def_param_no_progress_bang_test() {
+    let code = r##"
+OPENQASM 3.0;
+def f(int n, !){}
+    "##;
+    let parse = SourceFile::parse(code);
+    assert!(!parse.errors.is_empty());
+}
+
+#[test]
+fn parse_def_param_no_progress_unicode_test() {
+    let code = r##"
+def ghz(n:!ℕ){ return n; }
+    "##;
+    let parse = SourceFile::parse(code);
+    assert!(!parse.errors.is_empty());
+}
