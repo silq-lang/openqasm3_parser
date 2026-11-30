@@ -3,6 +3,8 @@
 [![Minimum rustc 1.79](https://img.shields.io/badge/rustc-1.79+-blue.svg)](https://rust-lang.github.io/rfcs/2495-min-rust-version.html)
 [![oq3_semantics crate](https://img.shields.io/crates/v/oq3_semantics.svg)](https://crates.io/crates/oq3_semantics)
 
+**This is a fork of https://github.com/Qiskit/openqasm3_parser to support features the qecc-compiler needs**
+
 This project provides a compiler front end for OpenQASM 3 language (OQ3).
 
 | :exclamation:  **Reduced Maintenance Mode**  |
